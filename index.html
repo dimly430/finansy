@@ -95,7 +95,8 @@ nav.bottom .fab{flex:none;gap:0;width:60px;height:60px;margin-top:-24px;border-r
 /* оверлеи */
 .sheet{position:fixed;inset:0;background:var(--bg);overflow:auto;display:none;z-index:10;padding:0 16px 120px}
 .sheet.show{display:block}
-.sheet.modal{background:rgba(3,7,16,.72);padding:0;z-index:12}
+.sheet.modal{background:rgba(3,7,16,.72);padding:0;z-index:22}
+#form{z-index:20}
 .sheet.modal .panel{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:#0E1A33;border-radius:26px 26px 0 0;border-top:1px solid var(--raiseb);padding:10px 16px 30px}
 .handle{width:40px;height:4px;border-radius:2px;background:#2C3F68;margin:0 auto 10px}
 .shead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 0 8px}
@@ -123,7 +124,7 @@ input[type=date].f{color-scheme:dark}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .quick button{height:32px;padding:0 12px;border-radius:16px;font-size:13px}
 .inrow{display:flex;gap:8px;margin-top:16px}
-.save{position:fixed;left:16px;right:16px;bottom:22px;height:56px;border:0;border-radius:18px;background:var(--accent);color:#06122A;font-size:17px;font-weight:700;z-index:11}
+.save{position:fixed;left:16px;right:16px;bottom:22px;height:56px;border:0;border-radius:18px;background:var(--accent);color:#06122A;font-size:17px;font-weight:700;z-index:21}
 .save:disabled{opacity:.5}
 .hint{font-size:13px;color:var(--muted);margin:8px 2px 0;min-height:18px}
 .bankrow{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -375,7 +376,7 @@ var S = { init:null, period:'month', tab:'home', stats:null, statMode:'months', 
   hist:{kind:'all', from:'', to:''}, cap:null };
 function byId(id){ return document.getElementById(id); }
 function $$(s, root){ return Array.prototype.slice.call((root||document).querySelectorAll(s)); }
-var APP_VERSION = '3.4.0';
+var APP_VERSION = '3.4.1';
 /* ---------- связь с таблицей ---------- */
 var CFG = (function(){ try { return JSON.parse(localStorage.getItem('cfg') || 'null'); } catch(e){ return null; } })();
 (function(){ var h = location.hash.slice(1); if (!h) return; var p = new URLSearchParams(h);
@@ -834,7 +835,7 @@ function openForm(tab, opts){
   opts = opts || {};
   F = { tab: tab, cat: null, more: false, date: iso(new Date()), comment: '', city: '', amount: '', amount2: '', edited: {a:false, b:false},
     acc: lsGet('acc_'+tab) || defAcc(), from: lsGet('tr_from') || defAcc(), to: lsGet('tr_to') || null,
-    mode: opts.mode || 'give', person: opts.person || '', newPerson: false, debtCur: null, woCat: 'Неожиданные траты', editId: null, editKind: null };
+    mode: opts.mode || 'give', person: opts.person || '', newPerson: false, debtCur: null, woCat: 'Неожиданные траты', editId: null, editKind: null, noFocus: !!opts.noFocus };
   if (!acc(F.acc)) F.acc = defAcc();
   if (!acc(F.from)) F.from = defAcc();
   var pf = opts.prefill;
@@ -858,7 +859,7 @@ function setFormTab(t){
   byId('saveBtn').style.background = bg;
   byId('saveBtn').textContent = F.editId ? 'Сохранить изменения' : t==='Перевод' ? 'Перевести' : t==='Долг' ? (F.mode==='return'?'Сохранить возврат':F.mode==='writeoff'?'Списать долг':'Дать в долг') : 'Сохранить';
   renderForm();
-  setTimeout(function(){ var i = byId('fAmount'); if (i) i.focus(); }, 80);
+  if (!F.noFocus) setTimeout(function(){ var i = byId('fAmount'); if (i) i.focus(); }, 80);
 }
 function amountBox(label, cur, val, id, sub){
   return '<div class="amountbox"><small>'+label+'</small><div class="row"><input id="'+(id||'fAmount')+'" inputmode="decimal" autocomplete="off" placeholder="0" value="'+esc(val||'')+'"><span class="cur">'+esc(cur)+'</span></div>'+(sub?'<div class="hint" style="text-align:center">'+sub+'</div>':'')+'</div>';
@@ -1088,9 +1089,9 @@ function saveForm(){
   }
   btn.disabled = true; spin(true);
   var wasEdit = !!F.editId;
-  p.then(function(r){ after(); hide('form'); if (wasEdit) refreshOpenViews();
+  p.then(function(r){ after(); hide('form');
     if (r && r.queued){ toast('Нет связи — запись в очереди, отправится сама'); renderNet(); if (S.tab==='hist') loadHistory(); return; }
-    toast(wasEdit ? 'Изменено' : 'Сохранено'); return loadAll(); })
+    toast(wasEdit ? 'Изменено' : 'Сохранено'); return loadAll().then(function(){ if (wasEdit) refreshOpenViews(); }); })
    .catch(function(e){ toast(errMsg(e), true); }).then(function(){ btn.disabled = false; spin(false); });
 }
 
@@ -1144,14 +1145,14 @@ document.addEventListener('click', function(e){
 function openEdit(it){
   if (!S.init) return;
   if (it.kind==='rec'){
-    openForm(it.type, {prefill:{account:it.account, date:it.date, comment:it.comment||'', amount:it.amount, category:it.category}});
+    openForm(it.type, {noFocus:true, prefill:{account:it.account, date:it.date, comment:it.comment||'', amount:it.amount, category:it.category}});
     F.city = it.city || '';
   } else if (it.kind==='tr'){
-    openForm('Перевод');
+    openForm('Перевод', {noFocus:true});
     F.from = it.from; F.to = it.to; F.date = it.date; F.comment = it.comment || '';
     F.amount = String(it.amountFrom).replace('.', ','); F.amount2 = String(it.amountTo).replace('.', ','); F.edited = {a:true, b:true};
   } else {
-    openForm('Долг', {mode: it.op==='Вернули' ? 'return' : 'give', person: it.person});
+    openForm('Долг', {noFocus:true, mode: it.op==='Вернули' ? 'return' : 'give', person: it.person});
     F.acc = it.account; F.lockAcc = true; F.date = it.date; F.comment = it.comment || '';
     F.amount = String(it.amount).replace('.', ','); F.amount2 = String(it.debtAmount).replace('.', ','); F.debtCur = it.debtCurrency; F.edited = {a:true, b:true};
   }
@@ -1170,7 +1171,7 @@ function deleteFromForm(b){
   if (!b.classList.contains('ask')){ b.classList.add('ask'); b.textContent = 'Точно удалить? Нажмите еще раз'; setTimeout(function(){ if (b.classList.contains('ask')){ b.classList.remove('ask'); b.textContent = 'Удалить запись'; } }, 3000); return; }
   if (navigator.onLine === false) return toast('Удаление работает только с интернетом', true);
   b.disabled = true; spin(true);
-  call('deleteItem', F.editKind, F.editId).then(function(){ hide('form'); toast('Удалено'); refreshOpenViews(); return loadAll(); })
+  call('deleteItem', F.editKind, F.editId).then(function(){ hide('form'); toast('Удалено'); return loadAll().then(refreshOpenViews); })
     .catch(function(e){ toast(errMsg(e), true); b.disabled = false; }).then(function(){ spin(false); });
 }
 function refreshOpenViews(){
@@ -1192,15 +1193,22 @@ function periodText(f, t){
 }
 var CO = null;
 function openCatOps(cat, from, to, type, total){
-  CO = {cat:cat, from:from, to:to, type:type, total:total};
+  CO = {cat:cat, from:from, to:to, type:type, total:total, avgMode: !!total && Math.abs(total - catTotal(cat, from, to, type)) > 0.01 && to.slice(5)==='12-31' && from.slice(5)==='01-01'};
   byId('coTitle').innerHTML = '<span style="display:flex;align-items:center;gap:10px">'+catIcon(cat,32)+esc(cat)+'</span>';
   byId('coSub').textContent = periodText(from, to)+' · '+(type==='inc'?'доходы':'расходы')+' '+eur0(total);
   byId('coBody').innerHTML = '<div class="empty">Загрузка…</div>';
   show('catops');
   loadCatOps();
 }
+function catTotal(cat, from, to, type){
+  var bd = (S.stats && S.stats.byDate) || {}, sum = 0, k = type==='inc' ? 'i' : 'e';
+  Object.keys(bd).forEach(function(d){ if (d >= from && d <= to && bd[d][k][cat]) sum += bd[d][k][cat]; });
+  return r2(sum);
+}
 function loadCatOps(){
   var c = CO, key = 'co_'+c.cat+'_'+c.from+'_'+c.to+'_'+c.type;
+  if (!c.avgMode && S.stats) c.total = catTotal(c.cat, c.from, c.to, c.type);
+  byId('coSub').textContent = periodText(c.from, c.to)+' · '+(c.type==='inc'?'доходы':'расходы')+' '+eur0(c.total);
   function draw(items, offline){
     var list = items.filter(function(it){ return it.kind==='rec' && it.category===c.cat && it.type===(c.type==='inc'?'Доход':'Расход'); });
     var sum = list.reduce(function(s, it){ return s + (it.eur!=null ? it.eur : 0); }, 0), rest = r2(c.total - sum);

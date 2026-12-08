@@ -1,5 +1,5 @@
 /* Финансы — service worker: приложение открывается и без интернета */
-const VERSION = 'fin-3.3.0';
+const VERSION = 'fin-3.4.0';
 const FONTS = 'fin-fonts';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];

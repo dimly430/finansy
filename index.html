@@ -49,17 +49,17 @@ main{padding:0 14px}
 .catrow .top{display:flex;justify-content:space-between;font-size:15px;gap:8px}
 .track{height:5px;border-radius:3px;background:#1B2B50;margin-top:6px;overflow:hidden}
 .track div{height:5px;border-radius:3px}
-.banner.blue{background:#13264D;border-color:#2F4A80;color:#CFDBF5}
-.inq{background:var(--card);border:1px solid var(--cardb);border-radius:18px;padding:12px 14px;margin:10px 0}
-.inq .raw{font-size:12px;color:var(--muted);margin-top:8px;padding:8px 10px;background:#0C1630;border-radius:10px;word-break:break-word;white-space:pre-wrap}
-.inq .acts{display:flex;gap:8px;margin-top:10px}
-.inq .acts button{flex:1;height:42px;border-radius:12px;font-size:14px}
 .sug{margin-top:6px;background:#0E1A33;border:1px solid var(--raiseb);border-radius:14px;overflow:hidden}
 .sug button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);text-align:left;font-size:14px}
 .sug button:last-child{border-bottom:0}
 .sug b{color:var(--accent2);font-weight:700}
 .sug small{color:var(--muted);font-size:12px;flex:none}
 .quick.recent button{border:1px solid var(--raiseb);background:var(--raise);color:#C4CFE6}
+.item.ed{cursor:pointer}
+.item.ed:active{background:#15233F}
+.seg button:disabled{opacity:.35}
+.delrow{width:100%;height:46px;margin-top:18px;border-radius:14px;border:1px solid #5A2530;background:transparent;color:#FF8A8A;font-size:14px}
+.delrow.ask{background:#B4232F;color:#fff;border-color:#B4232F}
 .banner{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:#2A2410;border:1px solid #5C4A12;color:#F5D27A;margin:12px 0;width:100%;text-align:left}
 .netbar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;background:#1A2440;border:1px solid #2B3B63;color:#C4CFE6;font-size:13px;margin:12px 0}
 .netbar button{margin-left:auto;border:0;background:none;color:var(--accent2);font-size:13px;padding:4px}
@@ -179,7 +179,6 @@ input[type=date].f{color-scheme:dark}
       <div class="muted" style="font-size:14px" id="totDebts"></div>
     </div>
     <div id="netBanner"></div>
-    <div id="inboxBanner"></div>
     <div id="recBanner"></div>
     <div class="card">
       <div class="seg" id="periodSeg">
@@ -306,15 +305,6 @@ input[type=date].f{color-scheme:dark}
 </div>
 <button class="save" id="recSave" style="display:none" onclick="saveReconcile()">Сохранить сверку и снимок</button>
 
-<!-- из уведомлений -->
-<div class="sheet" id="inbox">
-  <div class="shead">
-    <button class="round" aria-label="Назад" onclick="hide('inbox')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-    <div style="flex:1"><h2>Из уведомлений</h2><div class="muted" style="font-size:13px">Проверьте и добавьте в учет</div></div>
-  </div>
-  <div id="inBody"></div>
-</div>
-
 <!-- операции по категории -->
 <div class="sheet" id="catops">
   <div class="shead">
@@ -385,7 +375,7 @@ var S = { init:null, period:'month', tab:'home', stats:null, statMode:'months', 
   hist:{kind:'all', from:'', to:''}, cap:null };
 function byId(id){ return document.getElementById(id); }
 function $$(s, root){ return Array.prototype.slice.call((root||document).querySelectorAll(s)); }
-var APP_VERSION = '3.3.0';
+var APP_VERSION = '3.4.0';
 /* ---------- связь с таблицей ---------- */
 var CFG = (function(){ try { return JSON.parse(localStorage.getItem('cfg') || 'null'); } catch(e){ return null; } })();
 (function(){ var h = location.hash.slice(1); if (!h) return; var p = new URLSearchParams(h);
@@ -468,11 +458,8 @@ function loadAll(){
 }
 function applyAll(all, offline){
   S.init = all.init; S.stats = all.stats; S.cap = all.cap; S.offline = offline; S.at = all.at;
-  S.inbox = all.inbox || [];
   if (!S.cm) S.cm = cacheGet('comments');
   if (!offline) loadComments();
-  if (!offline){ var ids = S.inbox.map(function(x){ return x.id; }); cacheSet('inboxDone', (cacheGet('inboxDone')||[]).filter(function(id){ return ids.indexOf(id)>=0; })); }
-  renderInboxBanner(); if (byId('inbox').classList.contains('show')) renderInbox();
   renderHomeTop(); renderAccTab(); loadHomeStats(); renderNet();
   if (S.tab==='hist') loadHistory();
   if (S.tab==='stats') renderStats();
@@ -604,8 +591,16 @@ function loadHistory(){
   }).catch(function(e){ var c = cacheGet(key); if (e.net && c) draw(c, true); else if (e.net) draw([], true); else toast(errMsg(e), true); })
     .then(function(){ spin(false); });
 }
+var ITEMS = {};
+function editable(it){
+  if (it.pending) return false;
+  if (it.kind==='rec') return it.type==='Расход' || it.type==='Доход';
+  if (it.kind==='tr') return true;
+  return it.op==='Дал в долг' || it.op==='Вернули';
+}
 function itemHtml(it){
   var t, s, a, cls = '', ic, a2 = '', cm = '';
+  ITEMS[it.kind+':'+it.id] = it;
   if (it.kind==='rec'){
     var exp = it.type==='Расход', corr = it.type==='Корректировка';
     ic = catIcon(it.category, 40);
@@ -626,7 +621,7 @@ function itemHtml(it){
     if (it.account){ a = (it.op==='Вернули'?'+':'−')+money(it.amount, it.currency); cls = it.op==='Вернули'?'pos':''; if (it.currency!==it.debtCurrency) a2 = 'долг '+money(it.debtAmount, it.debtCurrency); }
     else a = money(it.debtAmount, it.debtCurrency);
   }
-  return '<div class="item'+(it.pending?' pend':'')+'">'+ic+'<div class="main"><div class="t">'+t+'</div>'+(s?'<div class="s">'+s+'</div>':'')+(cm?'<div class="c">'+esc(cm)+'</div>':'')+'</div>'+
+  return '<div class="item'+(it.pending?' pend':'')+(editable(it)?' ed':'')+'" data-edit="'+esc(it.kind+':'+it.id)+'">'+ic+'<div class="main"><div class="t">'+t+'</div>'+(s?'<div class="s">'+s+'</div>':'')+(cm?'<div class="c">'+esc(cm)+'</div>':'')+'</div>'+
     '<div class="a '+cls+'">'+a+(a2?'<small>'+a2+'</small>':'')+'</div>'+
     (it.pending ? '<span class="muted" style="font-size:11px;flex:none">в очереди</span>' : '<button class="del" data-kind="'+it.kind+'" data-id="'+esc(it.id)+'" aria-label="Удалить">✕</button>')+'</div>';
 }
@@ -839,18 +834,17 @@ function openForm(tab, opts){
   opts = opts || {};
   F = { tab: tab, cat: null, more: false, date: iso(new Date()), comment: '', city: '', amount: '', amount2: '', edited: {a:false, b:false},
     acc: lsGet('acc_'+tab) || defAcc(), from: lsGet('tr_from') || defAcc(), to: lsGet('tr_to') || null,
-    mode: opts.mode || 'give', person: opts.person || '', newPerson: false, debtCur: null, woCat: 'Неожиданные траты' };
+    mode: opts.mode || 'give', person: opts.person || '', newPerson: false, debtCur: null, woCat: 'Неожиданные траты', editId: null, editKind: null };
   if (!acc(F.acc)) F.acc = defAcc();
   if (!acc(F.from)) F.from = defAcc();
   var pf = opts.prefill;
   if (pf){
-    F.inboxId = pf.inboxId || null;
     if (pf.account && acc(pf.account)){ F.acc = pf.account; F.from = pf.account; F.lockAcc = true; }
     if (pf.date) F.date = pf.date;
     F.comment = pf.comment || ''; F.amount = pf.amount ? String(pf.amount).replace('.', ',') : ''; F.edited = {a:!!F.amount, b:false};
   }
   if (!F.to || !acc(F.to) || F.to===F.from) F.to = (S.init.accounts.filter(function(a){ return a.name!==F.from && a.currency===acc(F.from).currency; })[0] || S.init.accounts[1]).name;
-  setFormTab(tab);
+  setFormTab(tab); setTabsState();
   if (pf && pf.category && (tab==='Расход' ? S.init.expenseCats : S.init.incomeCats).indexOf(pf.category)>=0){ F.cat = pf.category; renderForm(); }
   show('form');
 }
@@ -862,7 +856,7 @@ function setFormTab(t){
   $$('#formTabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.t===t); });
   var bg = {'Расход':'#FF8A8A','Доход':'#4ADE80','Перевод':'#5B8CFF','Долг':'#FBBF24'}[t];
   byId('saveBtn').style.background = bg;
-  byId('saveBtn').textContent = t==='Перевод' ? 'Перевести' : t==='Долг' ? (F.mode==='return'?'Сохранить возврат':F.mode==='writeoff'?'Списать долг':'Дать в долг') : 'Сохранить';
+  byId('saveBtn').textContent = F.editId ? 'Сохранить изменения' : t==='Перевод' ? 'Перевести' : t==='Долг' ? (F.mode==='return'?'Сохранить возврат':F.mode==='writeoff'?'Списать долг':'Дать в долг') : 'Сохранить';
   renderForm();
   setTimeout(function(){ var i = byId('fAmount'); if (i) i.focus(); }, 80);
 }
@@ -964,7 +958,7 @@ function renderForm(){
     var rt = recentComments('__tr'); if (rt.length) h += '<div class="quick recent"><span class="muted" style="font-size:12px;align-self:center">Недавние:</span>'+rt.map(function(x){ return '<button data-quick="'+esc(x.t)+'">'+esc(x.t)+'</button>'; }).join('')+'</div>';
   } else {
     var modes = [['give','Дать'],['return','Вернули'],['writeoff','Списать']];
-    h += '<div class="seg" style="margin-top:4px;background:var(--raise)">'+modes.map(function(m){ return '<button data-mode="'+m[0]+'" class="'+(F.mode===m[0]?'on':'')+'">'+m[1]+'</button>'; }).join('')+'</div>';
+    h += '<div class="seg" style="margin-top:4px;background:var(--raise)">'+modes.map(function(m){ return '<button data-mode="'+m[0]+'" class="'+(F.mode===m[0]?'on':'')+'"'+(F.editId && m[0]==='writeoff'?' disabled':'')+'>'+m[1]+'</button>'; }).join('')+'</div>';
     var people = F.mode==='give' ? S.init.people : S.init.debts.map(function(d){ return d.person; });
     if (F.person && people.indexOf(F.person)<0 && !F.newPerson) people = [F.person].concat(people);
     h += '<label class="l">'+(F.mode==='give'?'Кому':'Кто')+'</label><div class="chips">'+people.map(function(p){ return '<button class="chip'+(p===F.person && !F.newPerson?' on':'')+'" data-person="'+esc(p)+'">'+esc(p)+'</button>'; }).join('')+
@@ -992,6 +986,7 @@ function renderForm(){
       h += '<div class="hint" id="trHint"></div>'+dateComment();
     }
   }
+  if (F.editId) h += '<button class="delrow" onclick="deleteFromForm(this)">Удалить запись</button>';
   byId('formBody').innerHTML = h;
   bindForm();
 }
@@ -1067,13 +1062,15 @@ function saveForm(){
   if (t==='Расход' || t==='Доход'){
     if (!(amount>0)) return toast('Введите сумму', true);
     if (!F.cat) return toast('Выберите категорию', true);
-    p = write('addRecord', {type:t, account:F.acc, amount:amount, date:F.date, category:F.cat, city:F.city, comment:F.comment, inboxId:F.inboxId||''});
+    p = F.editId ? write('updateRecord', {id:F.editId, type:t, account:F.acc, amount:amount, date:F.date, category:F.cat, city:F.city, comment:F.comment})
+      : write('addRecord', {type:t, account:F.acc, amount:amount, date:F.date, category:F.cat, city:F.city, comment:F.comment});
     after = function(){ lsSet('acc_'+t, F.acc); rememberComment(F.cat, F.comment); };
   } else if (t==='Перевод'){
     if (F.from===F.to) return toast('Выберите разные счета', true);
     var same = acc(F.from).currency===acc(F.to).currency, b = same ? amount : parseNum(F.amount2);
     if (!(amount>0) || !(b>0)) return toast('Введите суммы', true);
-    p = write('addTransfer', {from:F.from, to:F.to, amountFrom:amount, amountTo:b, date:F.date, comment:F.comment, inboxId:F.inboxId||''});
+    p = F.editId ? write('updateTransfer', {id:F.editId, from:F.from, to:F.to, amountFrom:amount, amountTo:b, date:F.date, comment:F.comment})
+      : write('addTransfer', {from:F.from, to:F.to, amountFrom:amount, amountTo:b, date:F.date, comment:F.comment});
     after = function(){ lsSet('tr_from', F.from); lsSet('tr_to', F.to); rememberComment('__tr', F.comment); };
   } else {
     if (!F.person) return toast('Укажите, кто', true);
@@ -1085,16 +1082,15 @@ function saveForm(){
       d.debtAmount = d.debtCurrency===acc(F.acc).currency ? amount : parseNum(F.amount2);
       if (!(d.debtAmount>0)) return toast('Введите сумму долга', true);
     }
-    d.inboxId = F.inboxId || '';
-    p = write('addDebt', d);
+    if (F.editId) d.id = F.editId;
+    p = write(F.editId ? 'updateDebt' : 'addDebt', d);
     after = function(){ if (byId('person').classList.contains('show')) setTimeout(function(){ openPerson(F.person); }, 50); };
   }
   btn.disabled = true; spin(true);
-  var fromInbox = F.inboxId;
-  p.then(function(r){ after(); hide('form');
-    if (fromInbox){ dropInbox(fromInbox); if (visibleInbox().length) setTimeout(openInbox, 250); }
+  var wasEdit = !!F.editId;
+  p.then(function(r){ after(); hide('form'); if (wasEdit) refreshOpenViews();
     if (r && r.queued){ toast('Нет связи — запись в очереди, отправится сама'); renderNet(); if (S.tab==='hist') loadHistory(); return; }
-    toast('Сохранено'); return loadAll(); })
+    toast(wasEdit ? 'Изменено' : 'Сохранено'); return loadAll(); })
    .catch(function(e){ toast(errMsg(e), true); }).then(function(){ btn.disabled = false; spin(false); });
 }
 
@@ -1138,43 +1134,48 @@ function saveReconcile(){
     .catch(function(e){ toast(errMsg(e), true); }).then(function(){ btn.disabled = false; spin(false); });
 }
 
-/* ---------- из уведомлений ---------- */
-function visibleInbox(){ var done = cacheGet('inboxDone') || []; return (S.inbox || []).filter(function(x){ return done.indexOf(x.id) < 0; }); }
-function dropInbox(id){ var d = cacheGet('inboxDone') || []; if (d.indexOf(id) < 0) d.push(id); cacheSet('inboxDone', d); renderInboxBanner(); }
-function renderInboxBanner(){
-  var n = visibleInbox().length, b = byId('inboxBanner');
-  if (!n){ b.innerHTML = ''; return; }
-  var w = n===1 ? 'новая операция' : (n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20)) ? 'новые операции' : 'новых операций';
-  b.innerHTML = '<button class="banner blue" onclick="openInbox()">'+icon('#7FA6FF','bell',36)+
-    '<span style="flex:1"><span style="display:block;font-size:14px;font-weight:600">Из уведомлений: '+n+' '+w+'</span><span style="display:block;font-size:12px;color:var(--muted)">Проверьте сумму и категорию и добавьте</span></span>'+svgPath('M9 6l6 6-6 6',18)+'</button>';
+/* ---------- редактирование ---------- */
+document.addEventListener('click', function(e){
+  if (!e.target.closest) return;
+  if (e.target.closest('.del')) return;
+  var row = e.target.closest('.item.ed[data-edit]');
+  if (row){ var it = ITEMS[row.dataset.edit]; if (it) openEdit(it); }
+});
+function openEdit(it){
+  if (!S.init) return;
+  if (it.kind==='rec'){
+    openForm(it.type, {prefill:{account:it.account, date:it.date, comment:it.comment||'', amount:it.amount, category:it.category}});
+    F.city = it.city || '';
+  } else if (it.kind==='tr'){
+    openForm('Перевод');
+    F.from = it.from; F.to = it.to; F.date = it.date; F.comment = it.comment || '';
+    F.amount = String(it.amountFrom).replace('.', ','); F.amount2 = String(it.amountTo).replace('.', ','); F.edited = {a:true, b:true};
+  } else {
+    openForm('Долг', {mode: it.op==='Вернули' ? 'return' : 'give', person: it.person});
+    F.acc = it.account; F.lockAcc = true; F.date = it.date; F.comment = it.comment || '';
+    F.amount = String(it.amount).replace('.', ','); F.amount2 = String(it.debtAmount).replace('.', ','); F.debtCur = it.debtCurrency; F.edited = {a:true, b:true};
+  }
+  F.editId = it.id; F.editKind = it.kind;
+  if (it.kind==='rec' && F.tab==='Расход' && F.cat && S.init.mainExpenseCats.indexOf(F.cat)<0) F.more = true;
+  setTabsState(); renderForm();
+  byId('saveBtn').textContent = 'Сохранить изменения';
 }
-function openInbox(){ renderInbox(); show('inbox'); }
-function renderInbox(){
-  var items = visibleInbox();
-  if (!items.length){ byId('inBody').innerHTML = '<div class="empty">Новых операций нет</div>'; return; }
-  byId('inBody').innerHTML = items.map(function(it){
-    var a = acc(it.account), inc = it.type==='Доход';
-    var when = it.at ? new Date(it.at).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : ruDate(it.date);
-    var conv2 = (a && a.currency!==it.currency && conv(it.amount, it.currency, a.currency)) ? '≈ '+money(conv(it.amount, it.currency, a.currency), a.currency) : '';
-    return '<div class="inq"><div style="display:flex;align-items:center;gap:12px">'+(a ? badge(a,38) : icon('#8FA0C2','dots',38))+
-      '<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;word-break:break-word">'+esc(it.place || 'Место не распознано')+'</div>'+
-      '<div class="muted" style="font-size:13px">'+esc(it.account || 'Счет не определен')+' · '+esc(when)+'</div></div>'+
-      '<div style="text-align:right;flex:none"><div style="font-weight:700" class="'+(inc?'pos':'neg')+'">'+(inc?'+':'−')+money(it.amount, it.currency)+'</div>'+(conv2?'<div class="muted" style="font-size:12px">'+conv2+'</div>':'')+
-      (it.category ? '<div style="font-size:12px;color:'+catMeta(it.category)[0]+'">'+esc(it.category)+'</div>' : '')+'</div></div>'+
-      '<div class="raw">'+esc(it.app)+': '+esc([it.title, it.text].filter(Boolean).join(' — '))+'</div>'+
-      '<div class="acts"><button class="chip" data-skip="'+esc(it.id)+'">Пропустить</button><button class="chip on" data-add="'+esc(it.id)+'">Добавить</button></div></div>';
-  }).join('');
-  $$('#inBody [data-add]').forEach(function(b){ b.onclick = function(){ openInboxItem(b.dataset.add); }; });
-  $$('#inBody [data-skip]').forEach(function(b){ b.onclick = function(){
-    var id = b.dataset.skip; write('inboxSkip', id).then(function(){ dropInbox(id); renderInbox(); renderNet(); if (!visibleInbox().length) hide('inbox'); })
-      .catch(function(e){ toast(errMsg(e), true); }); }; });
+function setTabsState(){
+  $$('#formTabs button').forEach(function(b){
+    var t = b.dataset.t;
+    b.disabled = !!F.editKind && !((F.editKind==='rec' && (t==='Расход' || t==='Доход')) || (F.editKind==='tr' && t==='Перевод') || (F.editKind==='debt' && t==='Долг'));
+  });
 }
-function openInboxItem(id){
-  var it = (S.inbox || []).filter(function(x){ return x.id===id; })[0]; if (!it) return;
-  var a = acc(it.account), amount = it.amount, comment = it.place || '';
-  if (a && a.currency!==it.currency){ var v = conv(it.amount, it.currency, a.currency); if (v){ amount = r2(v); comment = (comment ? comment+' · ' : '')+money(it.amount, it.currency); } }
-  hide('inbox');
-  openForm(it.type==='Доход' ? 'Доход' : 'Расход', {prefill:{inboxId:id, account:it.account, date:it.date, comment:comment, amount:amount, category:it.category}});
+function deleteFromForm(b){
+  if (!b.classList.contains('ask')){ b.classList.add('ask'); b.textContent = 'Точно удалить? Нажмите еще раз'; setTimeout(function(){ if (b.classList.contains('ask')){ b.classList.remove('ask'); b.textContent = 'Удалить запись'; } }, 3000); return; }
+  if (navigator.onLine === false) return toast('Удаление работает только с интернетом', true);
+  b.disabled = true; spin(true);
+  call('deleteItem', F.editKind, F.editId).then(function(){ hide('form'); toast('Удалено'); refreshOpenViews(); return loadAll(); })
+    .catch(function(e){ toast(errMsg(e), true); b.disabled = false; }).then(function(){ spin(false); });
+}
+function refreshOpenViews(){
+  if (byId('catops').classList.contains('show') && CO) setTimeout(loadCatOps, 50);
+  if (byId('person').classList.contains('show') && curPerson) setTimeout(function(){ openPerson(curPerson); }, 50);
 }
 
 /* ---------- операции по категории ---------- */
